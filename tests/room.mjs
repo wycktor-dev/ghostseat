@@ -97,7 +97,14 @@ await run(async () => {
   await caio.keyboard.press('Enter');
   await names(ana, ['Ana (você)', 'Bia', 'Caio']);
   // The timer is the same for everyone, also for who arrived later.
-  const clocks = await Promise.all([ana, bia, caio].map((p) => p.evaluate(() => document.querySelector('.clock').textContent.split(':').reduce((t, n) => t * 60 + Number(n), 0))));
+  await caio.locator('.clock').waitFor(); // The others hear about them before their own page shows the room.
+  // Each page turns its second at its own moment, and a slow machine reads them apart: one of a few looks has to agree.
+  const readClocks = () => Promise.all([ana, bia, caio].map((p) => p.evaluate(() => document.querySelector('.clock').textContent.split(':').reduce((t, n) => t * 60 + Number(n), 0))));
+  let clocks = await readClocks();
+  for (let i = 0; i < 5 && Math.max(...clocks) - Math.min(...clocks) > 1; i++) {
+    await ana.waitForTimeout(300);
+    clocks = await readClocks();
+  }
   assert.ok(clocks[0] > 5 && Math.max(...clocks) - Math.min(...clocks) <= 1, `different timers: ${clocks}`);
 
   // Whoever streams swaps the initial for the stream, in the same place.

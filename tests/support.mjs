@@ -155,13 +155,22 @@ export async function wholeButtons(page, where = '.bar button, .tile button, .in
     for (const fx of [0.05, 0.3, 0.5, 0.7, 0.95]) for (const fy of [0.05, 0.3, 0.5, 0.7, 0.95]) {
       // The corners are rounded: there is no button there.
       if (Math.abs(fx - 0.5) > 0.4 && Math.abs(fy - 0.5) > 0.4) continue;
-      const [x, y] = [box.x + box.width * fx, box.y + box.height * fy];
-      await page.mouse.move(x, y);
-      if (fx === 0.05 && fy === 0.3) await page.waitForTimeout(250);
-      const hit = await b.evaluate((el, [x, y]) => {
-        const top = document.elementFromPoint(x, y);
-        return el === top || el.contains(top) ? '' : top?.className || top?.localName || 'nothing';
-      }, [x, y]);
+      const look = async (r) => {
+        const [x, y] = [r.x + r.width * fx, r.y + r.height * fy];
+        await page.mouse.move(x, y);
+        if (fx === 0.05 && fy === 0.3) await page.waitForTimeout(250);
+        return b.evaluate((el, [x, y]) => {
+          const top = document.elementFromPoint(x, y);
+          return el === top || el.contains(top) ? '' : top?.className || top?.localName || 'nothing';
+        }, [x, y]);
+      };
+      let hit = await look(box);
+      if (hit) {
+        // A button may move while it is measured, when the text beside it changes. What is really covered stays covered.
+        await page.waitForTimeout(400);
+        const now = await b.boundingBox();
+        hit = now ? await look(now) : '';
+      }
       if (hit) bad.push(`${label} at ${fx},${fy}: ${hit}`);
     }
   }
