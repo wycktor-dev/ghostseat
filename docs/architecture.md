@@ -62,7 +62,7 @@ keyword and a number of seats, and turn on the switch that requires one. From th
 - A pass is good for one person in one room at a time, their own or someone else's. Entering another room leaves the one before.
 - Whoever was in a room when the keyword was turned on finishes that call, and types it next time.
 - A seat belongs to the device. The app also sends a hash of the system's installation id, made for that server only, so a reinstall gets the same seat back. After 7 days away the seat is free, and after 60 the record is erased.
-- Removing someone ends their room at once and blocks that pass and that computer.
+- Removing someone ends their room at once and makes that pass useless. With the keyword, they can come back on any device.
 - The panel has one account. The password is stored as a salted scrypt hash, sessions are `HttpOnly` and `SameSite=Strict`, and wrong tries are limited. The first password needs a one-time link: the server prints it when it starts, or it comes from `node scripts/admin-key.mjs`.
 - Everything is in `groups.json` and `admin.json`, in the data folder, readable only by the user running the server. Keywords are encrypted there. Forgot the password? Delete `admin.json` and restart.
 

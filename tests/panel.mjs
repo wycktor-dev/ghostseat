@@ -121,12 +121,16 @@ await run(async () => {
   await bia.getByText('Seu acesso a este servidor foi removido.').waitFor({ timeout: 15_000 });
   await owner.getByText('outro segredo').waitFor();
   await owner.locator('.member', { hasText: 'Bia' }).waitFor({ state: 'detached' });
+  await button(owner, 'Editar').click();
+  await box.getByLabel('Limite de pessoas').fill('2');
+  await button(box, 'Salvar').click();
   await bia.goto(second);
   await bia.getByLabel('Palavra-chave').fill('outro segredo');
   await button(bia, 'Entrar').click();
-  await bia.getByText('não tem mais acesso').waitFor();
+  await button(bia, 'Copiar link').waitFor();
+  await owner.locator('.member', { hasText: 'Bia' }).waitFor();
   assert.equal(await button(ana, 'Copiar link').count(), 1, 'the others stay in the room');
-  step('taking someone out ends their room at once and changes the keyword');
+  step('taking someone out ends their room at once, and they come back with the new keyword');
 
   await owner.waitForTimeout(400);
   await owner.getByText('Até 40 salas abertas ao mesmo tempo, com até 10 pessoas em cada uma. 1 aberta agora.').waitFor();
@@ -206,7 +210,7 @@ await run(async () => {
   await owner.getByText('Senha alterada').waitFor();
   await owner.waitForTimeout(400);
   await button(owner, 'Remover').click();
-  await owner.getByText('1 pessoa perderá o acesso').waitFor();
+  await owner.getByText('2 pessoas perderão o acesso').waitFor();
   await answer(owner, 'Remover');
   await ana.getByText('Seu acesso a este servidor foi removido.').waitFor({ timeout: 15_000 });
   await button(owner, 'Sair').click();

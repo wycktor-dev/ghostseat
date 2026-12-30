@@ -150,7 +150,7 @@ The variables `GHOSTSEAT_MAX_ROOMS` and `GHOSTSEAT_MAX_MEMBERS` set the starting
 
 **Download copy** saves the groups, the keywords and the people with access in one file, encrypted with the
 password you type. **Restore** replaces what the server has with it, also on a new server, after showing what is
-inside. Whoever was taken out since then stays out. Without that password, nobody opens the file, not even you.
+inside. Whoever was taken out since then types the keyword again. Without that password, nobody opens the file, not even you.
 
 **Copy key**, only in the panel on the web, makes a key that only downloads that copy, for a program that
 saves one before each update. Put the file in `docs/private/copy-key.json` and run

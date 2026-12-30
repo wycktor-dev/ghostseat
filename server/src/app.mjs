@@ -259,7 +259,7 @@ export function createApp(config, { now = Date.now, web = join(ROOT, 'web') } = 
     /** The keyword of a group. Wrong ones are limited per person and for the whole server. */
     async 'POST /api/access/enter'(req, body) {
       const limits = [['keyword', req.who, 8, 60_000], ['keyword-hour', req.who, 40, 3600_000], ['keyword-all', '*', 120, 60_000]];
-      return guarded(req, limits, ['wrong_keyword', 'blocked'], () => {
+      return guarded(req, limits, ['wrong_keyword'], () => {
         const client = clientOf(req, body);
         const { pass } = groups.enter({ keyword: body.keyword, name: body.name, client, pass: passOf(req, body), device: client === 'app' ? body.device : null });
         if (client === 'app') return { pass };

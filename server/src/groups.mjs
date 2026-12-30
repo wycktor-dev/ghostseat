@@ -119,7 +119,10 @@ export class Groups {
     return gone;
   }
 
-  /** Forgets the person and keeps only what is needed to refuse the same device again. */
+  /**
+   * Forgets the person, who can come back by typing the keyword, on the same device too: nobody is ever blocked. The old
+   * pass is kept in `blocked`, with no name, only so that restoring an older copy does not give the access back by itself.
+   */
   removeMember(id) {
     const m = this.#data.members.find((x) => x.id === id);
     if (!m) throw new RoomError('member_not_found', 404);
@@ -170,7 +173,7 @@ export class Groups {
   /**
    * Reads a copy without changing anything. Returns what it has, for the question before replacing, and `apply()`,
    * which replaces everything and returns the ids of who lost access. Whoever had access when it was made has it again,
-   * except for the ones taken out since then.
+   * except for the ones taken out since then, who type the keyword again.
    */
   readCopy(copy) {
     const text = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -229,8 +232,9 @@ export class Groups {
     return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? createHmac('sha256', this.#deviceKey()).update(v).digest('base64url') : null;
   }
 
-  #blocked(pass, device) {
-    return this.#data.blocked.some((b) => (pass && b.pass === pass) || (device && b.device === device));
+  /** Someone taken out came back with the keyword: from here on, they are like anyone else. */
+  #welcome(pass, device) {
+    this.#data.blocked = this.#data.blocked.filter((b) => !((pass && b.pass === pass) || (device && b.device === device)));
   }
 
   /**
@@ -242,12 +246,12 @@ export class Groups {
     const group = plain && this.#data.groups.find((g) => this.#keyword(g) === plain);
     if (!group) throw new RoomError('wrong_keyword', 403);
     const [old, dev] = [typeof pass === 'string' ? digest(pass) : null, this.#device(device)];
-    if (this.#blocked(old, dev)) throw new RoomError('blocked', 403);
     let m = this.#data.members.find((x) => (old && x.pass === old) || (dev && x.device === dev));
     const seated = m && m.group === group.id && this.#active(m);
     if (!seated && this.#taken(group.id) >= group.limit) throw new RoomError('group_full', 409);
     const fresh = randomBytes(24).toString('base64url');
     if (!m) this.#data.members.push((m = { id: newId(), names: [], device: dev }));
+    this.#welcome(old, dev);
     Object.assign(m, { group: group.id, pass: digest(fresh), device: dev ?? m.device ?? null, client: client === 'app' ? 'app' : 'web', seen: this.#now() });
     this.#called(m, name);
     this.#save();

@@ -150,7 +150,7 @@ As variáveis `GHOSTSEAT_MAX_ROOMS` e `GHOSTSEAT_MAX_MEMBERS` definem os número
 
 **Baixar cópia** guarda os grupos, as palavras-chave e as pessoas com acesso em um arquivo, cifrado com a senha que você digita.
 **Restaurar** troca o que o servidor tem por ele, também em um servidor novo, depois de mostrar o que há dentro. Quem foi
-removido depois da cópia continua fora. Sem aquela senha, ninguém abre o arquivo, nem você.
+removido depois da cópia digita a palavra-chave de novo. Sem aquela senha, ninguém abre o arquivo, nem você.
 
 **Chave de cópia**, só no painel da web, cria uma chave que só baixa essa cópia, para um programa que guarda uma antes de cada
 atualização. Coloque o arquivo em `docs/private/copy-key.json` e rode `node scripts/fetch-copy.mjs <arquivo de saída>`. A cópia

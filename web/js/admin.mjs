@@ -296,7 +296,7 @@ function removeMember(m) {
     button: tr`Remover`,
     danger: true,
     children: [
-      h('p.sub', {}, tr`O acesso deste dispositivo será bloqueado imediatamente. Com a palavra-chave atual, a pessoa ainda pode entrar por outro dispositivo.`),
+      h('p.sub', {}, tr`A pessoa perde o acesso imediatamente. Para voltar, precisa digitar a palavra-chave.`),
       h('label.switch-row', {}, h('span', {}, tr`Alterar também a palavra-chave`, h('span.sub', {}, tr`Os outros participantes continuam com acesso.`)), change),
       next.el,
     ],
@@ -406,7 +406,7 @@ async function restoreCopy() {
   async function replace() {
     const { groups, people: n, made } = ready.about;
     const when = new Date(made).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
-    const text = tr`A cópia de ${when} tem ${groups === 1 ? tr`1 grupo` : tr`${groups} grupos`} e ${people(n)}. Ela substitui todos os grupos atuais. Quem entrou depois dela perde o acesso e precisa digitar a palavra-chave de novo. Quem você removeu continua sem acesso.`; // english-ok
+    const text = tr`A cópia de ${when} tem ${groups === 1 ? tr`1 grupo` : tr`${groups} grupos`} e ${people(n)}. Ela substitui todos os grupos atuais. Quem entrou depois dela perde o acesso e precisa digitar a palavra-chave de novo. Quem você removeu também.`; // english-ok
     if (await confirm({ title: tr`Substituir os grupos atuais?`, text, yes: tr`Substituir` })) await act(() => post('restore', ready.body), tr`Grupos restaurados`);
   }
 }

@@ -256,11 +256,12 @@ test('with groups on, nobody gets in without a keyword, and it is asked once', a
   const state = await owner('/api/admin/state');
   assert.deepEqual([state.rooms, state.groups[0].taken, state.groups[0].members.map((m) => [m.name, m.client, m.online]).sort()], [2, 2, [['Ana', 'app', true], ['Bia', 'web', true]]]);
 
-  // Taken out: leaves the room at once and cannot come back with the same device.
+  // Taken out: leaves the room at once, and comes back on the same device by typing the keyword.
   await owner('/api/admin/remove-member', { id: state.groups[0].members.find((m) => m.name === 'Bia').id });
   assert.equal((await post('/api/sync', { token: b.token })).code, 'no_access');
   assert.equal((await bia('/api/join', { room: a.room, name: 'Bia' })).code, 'keyword_needed');
-  assert.equal((await bia('/api/access/enter', { keyword: 'forest', name: 'Bia' })).code, 'blocked');
+  assert.equal((await bia('/api/access/enter', { keyword: 'forest', name: 'Bia' })).status, 200);
+  assert.equal((await bia('/api/look', { room: a.room })).keyword, false);
   await owner('/api/admin/group', { op: 'remove', id });
   assert.equal((await post('/api/sync', { token: a.token })).code, 'no_access');
   assert.equal((await post('/api/rooms', { name: 'Anyone', client: 'app' }, asApp)).code, 'keyword_needed', 'with no group left, it does not open to everyone');
@@ -522,7 +523,7 @@ test('a copy of the groups goes back to the same server or to a new one, and onl
     assert.equal(state.required, true);
     assert.equal(state.people, 1, 'Ana stays in the room, and Caio, who is not in the copy, leaves it');
     assert.deepEqual([await knows(a, ana.pass), await knows(a, bia.pass), await knows(a, caio.pass)], [true, false, false]);
-    assert.equal((await enter(a, 'Bia', 'green apple')).code, 'blocked', 'taken out after the copy, still out');
+    assert.equal((await enter(a, 'Bia', 'green apple')).status, 200, 'taken out after the copy: back with the keyword');
     assert.equal(readFileSync(join(folders[0], 'groups-before-restore.json'), 'utf8'), before);
 
     // A server made from nothing, with another key and another password.
@@ -531,7 +532,7 @@ test('a copy of the groups goes back to the same server or to a new one, and onl
     assert.equal((await b.owner('restore', { password: 'a newer password', file })).code, 'backup_password');
     assert.equal((await b.owner('restore', { password: 'a newer password', filePassword: PASSWORD, file })).status, 200);
     assert.deepEqual([await knows(b, ana.pass), await knows(b, bia.pass)], [true, true]);
-    assert.equal((await enter(b, 'Eva', 'GREEN apple')).code, 'blocked', 'the devices are still known');
+    assert.equal((await enter(b, 'Eva', 'GREEN apple')).status, 200, 'taken out before the copy: back with the keyword');
     assert.equal((await enter(b, 'Davi', 'green apple')).status, 200);
     assert.ok(!readFileSync(join(folders[1], 'groups.json'), 'utf8').includes(SECRET));
   } finally {

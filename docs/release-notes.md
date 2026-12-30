@@ -5,6 +5,7 @@
 - The second way of 0.9.4, through the engine, is gone: it was made for another cause, and it did not help.
 - When picking what to share in a short window, **Stream** and **Cancel** stay in view.
 - On Windows, the log says which rules the firewall keeps for the app, to find out why it asks again for a permission already given.
+- **Server:** removing someone in the panel no longer blocks their device. They come back by typing the keyword, and whoever was blocked before can too.
 - The log no longer says that the network of the window is restricted just because the computer has more than one network card.
 
 What came in 0.9.3: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.9.3-beta).

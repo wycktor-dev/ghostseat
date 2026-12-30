@@ -95,7 +95,7 @@ test('nobody runs out of time in the middle of a room', () => {
   assert.equal(groups.staying('nobody'), false);
 });
 
-test('someone removed cannot come back on the same device, and only that is kept', () => {
+test('someone removed loses access and comes back with the keyword, on the same device too', () => {
   const { groups, data } = make();
   groups.add({ name: 'A', keyword: 'forest' });
   const ana = groups.enter({ keyword: 'forest', name: 'Ana Unique', client: 'app', device: device(1) });
@@ -103,9 +103,15 @@ test('someone removed cannot come back on the same device, and only that is kept
   groups.removeMember(ana.id);
   groups.removeMember(bia.id);
   assert.equal(groups.visit(ana.pass), null);
-  for (const who of [{ device: device(1) }, { pass: bia.pass }]) assert.throws(() => groups.enter({ keyword: 'forest', name: 'New', ...who }), { code: 'blocked' });
-  assert.ok(groups.enter({ keyword: 'forest', name: 'Caio', client: 'app', device: device(2) }));
+  assert.equal(data.blocked.length, 2);
   assert.ok(!JSON.stringify(data).includes('Unique'), 'the name is gone');
+  for (const who of [{ client: 'app', device: device(1) }, { client: 'web', pass: bia.pass }]) {
+    assert.throws(() => groups.enter({ keyword: 'wrong', name: 'Back', ...who }), { code: 'wrong_keyword' });
+    const back = groups.enter({ keyword: 'forest', name: 'Back', ...who });
+    assert.equal(groups.visit(back.pass), back.id);
+  }
+  assert.equal(data.blocked.length, 0, 'nothing is left of having been removed');
+  assert.ok(groups.enter({ keyword: 'forest', name: 'Caio', client: 'app', device: device(2) }));
 });
 
 test('changing the keyword keeps who is in, and removing the group takes everyone out', () => {

@@ -62,7 +62,7 @@ com uma palavra-chave e um número de lugares, e liga a chave que exige uma. A p
 - Uma passagem vale para uma pessoa em uma sala por vez, a própria ou a de outra pessoa. Entrar em outra sala deixa a anterior.
 - Quem estava em uma sala quando a palavra-chave foi ligada termina a chamada e digita a palavra-chave na próxima vez.
 - Um lugar pertence ao dispositivo. O app também envia um hash do ID de instalação do sistema, feito só para aquele servidor, então reinstalar devolve o mesmo lugar. Depois de 7 dias sem uso o lugar fica livre, e depois de 60 o registro é apagado.
-- Remover alguém encerra a sala dele na hora e bloqueia aquela passagem e aquele computador.
+- Remover alguém encerra a sala dele na hora e invalida aquela passagem. Com a palavra-chave, a pessoa volta em qualquer aparelho.
 - O painel tem uma conta só. A senha é guardada como hash scrypt com sal, as sessões são `HttpOnly` e `SameSite=Strict`, e as tentativas erradas são limitadas. A primeira senha precisa de um link de uso único: o servidor o imprime ao iniciar, ou ele sai de `node scripts/admin-key.mjs`.
 - Tudo fica em `groups.json` e `admin.json`, na pasta de dados, legível só pelo usuário que roda o servidor. As palavras-chave são cifradas ali. Esqueceu a senha? Apague `admin.json` e reinicie.
 
