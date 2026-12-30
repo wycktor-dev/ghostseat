@@ -29,7 +29,7 @@ only keeps track of who is in the room.
 
 - The topology is a mesh. A connection exists only while someone is watching that stream, so closing or hiding a tile gives the upload back.
 - The viewer makes the offer, which saves a round trip.
-- The window and the engine are two programs for a firewall. If the window does not connect in about 4 seconds, it tries again with one more address, opened by its own engine (`engine/internal/bridge`). They talk with TURN inside the computer, and the video still goes straight from one person to the other.
+- Normally the streamer sends the first packet. If there is no connection in about 4 seconds, the viewer tries again and sends first, keeping its public addresses to itself until then (`web/js/watcher.mjs`). Some routers need this order.
 - There is no relay (TURN) by default. If both sides are behind symmetric NAT or CGNAT without IPv6, the connection fails and the app says so. A TURN server can be set on the signaling server.
 
 ## Signaling protocol

@@ -12,7 +12,8 @@ const NAT = {
 /** In the browser: asks two servers and compares the ports they saw. */
 async function browserNat(ice) {
   const pc = new RTCPeerConnection({ iceServers: ice });
-  const v4 = new Set();
+  /** The ports each socket was seen with: a computer with several network cards opens one socket in each. */
+  const v4 = new Map();
   let ipv6 = false;
   pc.createDataChannel('x');
   const done = new Promise((r) => {
@@ -21,7 +22,10 @@ async function browserNat(ice) {
       if (!c) return r();
       if (c.type !== 'srflx' || c.protocol !== 'udp') return;
       if (c.address.includes(':')) ipv6 = true;
-      else v4.add(`${c.address}:${c.port}`);
+      else {
+        const own = `${c.relatedAddress}:${c.relatedPort}`;
+        v4.set(own, (v4.get(own) ?? new Set()).add(`${c.address}:${c.port}`));
+      }
     };
   });
   await pc.setLocalDescription(await pc.createOffer());
@@ -29,7 +33,7 @@ async function browserNat(ice) {
   // With IPv6 there is no translation: the public address shows up right in the offer.
   ipv6 ||= /^a=candidate:.* udp .* [23][0-9a-f]{3}:[0-9a-f:]+ \d+ typ host/im.test(pc.localDescription.sdp);
   pc.close();
-  return { ipv4: v4.size === 0 ? 'blocked' : v4.size === 1 ? 'fixed' : 'varying', ipv6 };
+  return { ipv4: v4.size === 0 ? 'blocked' : [...v4.values()].some((seen) => seen.size > 1) ? 'varying' : 'fixed', ipv6 };
 }
 
 function appNat(bridge, ice) {
@@ -45,7 +49,7 @@ const kind = (p) => (p ? `${p.lan ? 'same network' : 'over the internet'}${p.ipv
 
 export async function networkReport({ session, publisher, watchers }) {
   const bridge = globalThis.ghostseat;
-  // The engine and the window are two programs for a firewall: one may get through and the other not.
+  // The engine and the window are two programs for a firewall, and each one is measured by itself.
   const [own, engine] = await Promise.all([browserNat(session.ice), bridge && appNat(bridge, session.ice)]);
   const nat = engine ?? own;
   const lines = [

@@ -90,7 +90,6 @@ jobs:
       - run: node tests/floating-window.mjs
       - run: node tests/crash.mjs
       - run: node tests/covered.mjs
-      - run: node tests/second-way.mjs
       - run: node tests/slow-network.mjs
       - run: node tests/no-sound.mjs
         if: runner.os == 'Linux'

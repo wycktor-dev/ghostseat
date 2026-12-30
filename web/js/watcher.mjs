@@ -3,14 +3,29 @@
 
 import { Addresses } from './addresses.mjs';
 import { log } from './log.mjs';
+import { store } from './ui/dom.mjs';
 
 const TIMEOUT_MS = 10_000;
-/** The other side answered and there is no connection after this long: try again, also through the engine. */
-const SECOND_WAY_MS = 4000;
+/** The other side answered and there is no connection after this long: try again, in the other order. */
+const OTHER_ORDER_MS = 4000;
+/** How long this side sends alone, after the last address of the other one, and at most after the first. */
+const ALONE_MS = 700;
+const ALONE_MAX_MS = 1500;
 const FIRST_WAIT_MS = 250;
 const BATCH_MS = 150;
 /** With the picture still for this long, open a new connection. */
 const LOST_MS = 6000;
+
+/**
+ * Who sends the first packet. Normally it is the streamer, who learns the addresses first. Some routers take that packet,
+ * which nobody asked for, and from then on send ours through another port, so the two sides never meet
+ * (tests/two-homes.mjs). Then this side has to go first: it keeps its public addresses until it has sent something.
+ * What worked for one connection of this computer is tried first in the next.
+ */
+let goFirst = store.get('goFirst') === true;
+
+/** The addresses the internet sees, which the other side would send to. */
+const isPublic = (line) => / typ (?:srflx|prflx|relay)/i.test(line ?? '');
 
 /** Only H.264: it is what the engine sends, and almost every card decodes it. */
 function onlyH264(transceiver) {
@@ -41,8 +56,13 @@ export class Watcher extends EventTarget {
   #pc = null;
   #call = '';
   #answered = false;
-  /** The direct way did not work: from here on, the engine helps (engine/internal/bridge). */
-  #helped = false;
+  /** The other order was already tried. */
+  #swapped = false;
+  /** This try sends first, and these are the addresses it did not tell yet. Null: they go as they come. */
+  #first = false;
+  #held = null;
+  #aloneSince = 0;
+  #aloneTimer = 0;
   #addresses = null;
   #pending = [];
   #timers = new Set();
@@ -67,14 +87,19 @@ export class Watcher extends EventTarget {
     return `${this.peer}:${this.#media}`;
   }
 
-  async start() {
+  start() {
+    return this.#try(false);
+  }
+
+  async #try(swapped) {
     this.#reset();
+    this.#swapped = swapped;
     const call = (this.#call = crypto.randomUUID().slice(0, 13));
     this.#askedAt = performance.now();
     this.#set('connecting');
-    const bridge = this.#helped ? await this.#session.bridge() : null;
-    if (this.#call !== call) return;
-    const pc = (this.#pc = new RTCPeerConnection({ iceServers: [...this.#session.ice, ...(bridge ? [bridge] : [])], bundlePolicy: 'max-bundle' }));
+    this.#first = goFirst !== this.#swapped;
+    this.#held = this.#first ? [] : null;
+    const pc = (this.#pc = new RTCPeerConnection({ iceServers: this.#session.ice, bundlePolicy: 'max-bundle' }));
     this.#addresses = new Addresses(pc);
     const video = pc.addTransceiver('video', { direction: 'recvonly' });
     if (this.#media === 'screen') onlyH264(video);
@@ -95,7 +120,9 @@ export class Watcher extends EventTarget {
     let sent = false;
     let batch = 0;
     pc.onicecandidate = ({ candidate }) => {
-      if (!candidate || !sent) return;
+      if (!candidate) return;
+      if (this.#held && isPublic(candidate.candidate)) return void this.#held.push(candidate.toJSON());
+      if (!sent) return;
       late.push(candidate.toJSON());
       batch ||= this.#after(BATCH_MS, () => {
         batch = 0;
@@ -118,7 +145,7 @@ export class Watcher extends EventTarget {
     ]);
     if (this.#pc !== pc) return;
     sent = true;
-    this.#session.send(this.peer, 'watch', this.#media, call, { sdp: pc.localDescription.sdp });
+    this.#session.send(this.peer, 'watch', this.#media, call, { sdp: this.#held ? pc.localDescription.sdp.replace(/^a=candidate:.*\r\n/gm, (l) => (isPublic(l) ? '' : l)) : pc.localDescription.sdp });
     this.#connectTimer = this.#after(TIMEOUT_MS, () => this.#set('slow', this.#answered ? 'network' : 'no_answer'));
   }
 
@@ -134,13 +161,14 @@ export class Watcher extends EventTarget {
     try {
       if (msg.type === 'answer') {
         this.#answered = true;
-        if (!this.#helped && this.#session.bridge) this.#after(SECOND_WAY_MS, () => this.status === 'connecting' && this.#pc === pc && this.#secondWay());
+        if (!this.#swapped) this.#after(OTHER_ORDER_MS, () => this.status === 'connecting' && this.#otherOrder());
         this.#addresses.sdp(msg.data.sdp);
         await pc.setRemoteDescription({ type: 'answer', sdp: msg.data.sdp });
-        for (const c of this.#pending.splice(0)) await pc.addIceCandidate(c);
+        if (/^a=candidate:.* typ srflx/m.test(msg.data.sdp)) this.#alone();
+        for (const c of this.#pending.splice(0)) await this.#theirs(pc, c);
       } else if (msg.type === 'candidates') {
         for (const c of msg.data) this.#addresses.add(c);
-        if (pc.remoteDescription) for (const c of msg.data) await pc.addIceCandidate(c);
+        if (pc.remoteDescription) for (const c of msg.data) await this.#theirs(pc, c);
         else this.#pending.push(...msg.data);
       } else if (msg.type === 'refuse') {
         this.#set('slow', 'recusado');
@@ -187,6 +215,11 @@ export class Watcher extends EventTarget {
     if (pc.connectionState === 'connected') {
       clearTimeout(this.#connectTimer);
       clearTimeout(this.#lostTimer);
+      if (goFirst !== this.#first && this.#swapped) {
+        goFirst = this.#first;
+        store.set('goFirst', goFirst);
+        log(this.#area, `it worked with ${goFirst ? 'this side' : 'the other side'} first: the next ones start like this`);
+      }
       this.took ||= Math.round(performance.now() - this.#askedAt);
       this.#set('live');
     } else if (pc.connectionState === 'disconnected') {
@@ -195,15 +228,33 @@ export class Watcher extends EventTarget {
     } else if (pc.connectionState === 'failed') {
       // It was already on air: try again. It never connected: the network did not allow it.
       if (this.status === 'lost' || this.status === 'live') this.start();
-      else if (!this.#helped && this.#session.bridge) this.#secondWay();
+      else if (!this.#swapped) this.#otherOrder();
       else this.#set('slow', 'network');
     }
   }
 
-  #secondWay() {
-    log(this.#area, `no connection yet (${this.#addresses}): trying through the engine too`);
-    this.#helped = true;
-    this.start().catch((e) => log(this.#area, e.message));
+  #otherOrder() {
+    if (!this.#session.ice.length) return; // The person's own preview does not leave the computer.
+    log(this.#area, `no connection yet (${this.#addresses}): trying again, ${this.#first ? 'the other side' : 'this side'} first`);
+    this.#try(true).catch((e) => log(this.#area, e.message));
+  }
+
+  async #theirs(pc, c) {
+    await pc.addIceCandidate(c);
+    if (isPublic(c.candidate)) this.#alone();
+  }
+
+  /** The browser is already sending to the other side. A little later, that side may send too. */
+  #alone() {
+    if (!this.#held) return;
+    const now = performance.now();
+    this.#aloneSince ||= now;
+    clearTimeout(this.#aloneTimer);
+    this.#aloneTimer = this.#after(Math.max(0, Math.min(ALONE_MS, this.#aloneSince + ALONE_MAX_MS - now)), () => {
+      const held = this.#held;
+      this.#held = null;
+      if (held?.length) this.#session.send(this.peer, 'candidates', this.#media, this.#call, held);
+    });
   }
 
   get #area() {
@@ -256,6 +307,8 @@ export class Watcher extends EventTarget {
     pc?.close();
     this.#answered = false;
     this.#pending = [];
+    this.#held = null;
+    this.#aloneSince = 0;
     for (const t of this.stream.getTracks()) this.stream.removeTrack(t);
   }
 }

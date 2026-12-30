@@ -32,7 +32,6 @@ const SMALL_ROOM = { top: 30, bar: 48, side: 6, note: 18 };
 
 export function roomView(api, session, leave) {
   const publisher = ScreenPublisher.available ? new ScreenPublisher(session) : null;
-  session.bridge = async () => publisher?.bridge() ?? null;
   const camera = new CameraPublisher(session);
   const tiles = new Map();
   const resources = publisher && new Resources({ publisher });
@@ -547,7 +546,6 @@ export function roomView(api, session, leave) {
       camera.stop();
       for (const t of tiles.values()) t.close();
       tiles.clear();
-      publisher?.release();
       api.setLive?.(false);
     },
   };

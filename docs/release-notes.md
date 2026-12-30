@@ -1,9 +1,9 @@
-**Someone who could send but not receive now has a second way to connect.**
+**A viewer behind a difficult router now gets the camera and the stream.**
 
-- On some computers the engine of the app reaches the others and its window does not, so a camera or a stream never arrived. When the direct connection takes more than about 4 seconds, the window now also tries through the engine, inside the same computer. Nothing goes through a third computer.
-- It was reproduced here with two simulated home networks, and not yet on the computer that had the problem. Please report how it goes.
-- **Copy log** now says which kinds of address each side found when a connection fails, without the addresses.
-- The log no longer reports a freeze when nobody was receiving the full quality.
+- Some routers take the first packet of a stranger badly: from then on they send yours through another port, and the two computers never meet. The streamer always sent first, so a person behind such a router could stream and never watch. When there is no connection after about 4 seconds, the viewer now sends first. The app remembers what worked, and the next connections start right.
+- It was reproduced with two simulated homes, where 0.9.4 fails the same way and this version connects. The computer that had the problem still has to confirm it. Only the viewer needs the update.
+- The second way of 0.9.4, through the engine, is gone: it was made for another cause, and it did not help.
+- The log no longer says that the network of the window is restricted just because the computer has more than one network card.
 
 What came in 0.9.3: [release notes](https://github.com/wycktor-dev/ghostseat/releases/tag/v0.9.3-beta).
 

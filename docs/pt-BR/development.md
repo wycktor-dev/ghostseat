@@ -29,7 +29,7 @@ cd tests && npm install          # testes de tela: apps e navegador reais, sem j
 | `floating-window.mjs` | Janela flutuante ao lado de um Discord falso, dentro de um KWin invisível |
 | `sound-split.mjs` | Discord e o próprio app ficam fora do som capturado, em um PipeWire privado |
 | `flatpak-update.mjs`, `file-update.mjs` | Instalar uma versão, atualizar para a seguinte, abrir de novo |
-| `second-way.mjs` | Quando a janela não alcança os outros, a câmera e a tela passam pelo motor |
+| `two-homes.mjs` | Duas casas simuladas, cada uma atrás do seu roteador: a câmera e a tela chegam com roteadores comuns e difíceis. Só no Linux, fora do CI |
 | `slow-network.mjs` | A imagem não trava quando uma conexão residencial simulada perde pacotes |
 | `hide-and-show.mjs`, `crash.mjs`, `av-sync.mjs` | Imagem depois de ocultar, queda do app, atraso entre áudio e vídeo |
 

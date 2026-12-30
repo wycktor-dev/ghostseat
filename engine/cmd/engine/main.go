@@ -20,7 +20,6 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/wycktor-dev/ghostseat/engine/internal/audio"
-	"github.com/wycktor-dev/ghostseat/engine/internal/bridge"
 	"github.com/wycktor-dev/ghostseat/engine/internal/covered"
 	"github.com/wycktor-dev/ghostseat/engine/internal/floating"
 	"github.com/wycktor-dev/ghostseat/engine/internal/media"
@@ -64,7 +63,7 @@ type in struct {
 	Call      string                   `json:"call"`
 	SDP       string                   `json:"sdp"`
 	Candidate *webrtc.ICECandidateInit `json:"candidate"`
-	// nat, bridge
+	// nat
 	STUN []string `json:"stun"`
 	// float
 	Float floating.Request `json:"float"`
@@ -98,7 +97,6 @@ type out struct {
 	Path      *send.Path               `json:"path,omitempty"`
 	Peers     []send.PeerStats         `json:"peers,omitempty"`
 	NAT       *nat.Report              `json:"nat,omitempty"`
-	Bridge    *bridge.Access           `json:"bridge,omitempty"`
 	Float     *floating.Result         `json:"float,omitempty"`
 	Error     string                   `json:"error,omitempty"`
 }
@@ -121,8 +119,6 @@ type engine struct {
 	changing bool
 	// benching cancels the test of the computer.
 	benching context.CancelFunc
-	// bridge is the second way out for the interface, open until the engine closes.
-	bridge *bridge.Bridge
 	// letGo ends the dragging of the floating window.
 	letGo context.CancelFunc
 }
@@ -179,8 +175,6 @@ func (e *engine) handle(m in) error {
 			e.emit(out{Ev: "bench", Best: best, Info: &info})
 		}()
 		return nil
-	case "bridge":
-		return e.bridgeFor(m.STUN)
 	case "nat":
 		go func() {
 			r := nat.Check(context.Background(), m.STUN)
@@ -207,22 +201,6 @@ func (e *engine) handle(m in) error {
 		return nil
 	}
 	return fmt.Errorf("unknown request: %q", m.Op)
-}
-
-// bridgeFor opens the second way out, or gives the one that is already open.
-func (e *engine) bridgeFor(stun []string) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.bridge == nil {
-		b, err := bridge.Open(stun)
-		if err != nil {
-			return err
-		}
-		e.bridge = b
-		e.log.Info("bridge for the window: open")
-	}
-	e.emit(out{Ev: "bridge", Bridge: &e.bridge.Access})
-	return nil
 }
 
 // quitBench ends the test of the computer. Next to a real stream it would steal from it, and measure wrong.

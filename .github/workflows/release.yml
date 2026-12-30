@@ -147,7 +147,6 @@ jobs:
           node tests/full-card.mjs
           TEST_SOFTWARE=1 node tests/levels.mjs
           node tests/crash.mjs
-          node tests/second-way.mjs
           node tests/slow-network.mjs
       - name: Update from this version to the next
         if: runner.os == 'Windows'

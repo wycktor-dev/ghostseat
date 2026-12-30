@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { host, sandbox } from './sandbox.mjs';
 
-const OPS = new Set(['start', 'stop', 'nat', 'bridge', 'offer', 'candidate', 'drop', 'tune', 'bench', 'source', 'float', 'drag']);
+const OPS = new Set(['start', 'stop', 'nat', 'offer', 'candidate', 'drop', 'tune', 'bench', 'source', 'float', 'drag']);
 
 export class Engine {
   #child = null;
