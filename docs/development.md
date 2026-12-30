@@ -29,6 +29,7 @@ cd tests && npm install          # screen tests: real apps and a browser, with n
 | `floating-window.mjs` | Floating window beside a fake Discord, inside an invisible KWin |
 | `sound-split.mjs` | Discord and the app itself stay out of the captured sound, in a private PipeWire |
 | `flatpak-update.mjs`, `file-update.mjs` | Install one version, update to the next, open again |
+| `second-way.mjs` | When the window cannot reach the others, the camera and the screen go through the engine |
 | `slow-network.mjs` | The picture does not freeze when a simulated home connection loses packets |
 | `hide-and-show.mjs`, `crash.mjs`, `av-sync.mjs` | Picture after hiding, crash of the app, audio and video delay |
 

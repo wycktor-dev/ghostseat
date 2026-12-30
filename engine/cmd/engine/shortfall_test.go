@@ -34,6 +34,10 @@ func TestShortfall(t *testing.T) {
 	if n, _, _ := run(60, 58, 31); n != 1 {
 		t.Fatalf("it goes on: %d", n)
 	}
+	now = now.Add(2 * againAfter)
+	if n, _, _ := run(60, 21, -1); n != 0 {
+		t.Fatal("nobody is getting the main version")
+	}
 	captured = 0
 	if n, _, _ := run(1, 0, 10); n != 0 {
 		t.Fatal("after a change of source")

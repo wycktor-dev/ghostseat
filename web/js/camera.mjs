@@ -1,6 +1,7 @@
 // The camera. Only video: the microphone is never requested. Each viewer has a direct connection, made by the
 // browser or the app itself, apart from the screen stream.
 
+import { Addresses } from './addresses.mjs';
 import { log } from './log.mjs';
 import { tr } from './i18n.mjs';
 
@@ -8,6 +9,9 @@ export const CAMERA_QUALITIES = {
   '480p': { width: 854, height: 480, frameRate: 30, kbps: 700 },
   '720p': { width: 1280, height: 720, frameRate: 30, kbps: 1500 },
 };
+
+/** How long a direct connection may take. The viewer waits a little less to ask again (watcher.mjs). */
+const SECOND_WAY_MS = 3000;
 
 /** Lighter when the connection or the CPU runs short. The camera gives way before the screen. */
 const REDUCED = { scale: 2, kbps: 250, fps: 15 };
@@ -29,6 +33,8 @@ export function openCamera(id, quality) {
 export class CameraPublisher extends EventTarget {
   #session;
   #peers = new Map();
+  /** Who could not be reached directly: the next time, the engine helps (engine/internal/bridge). */
+  #hard = new Set();
 
   constructor(session) {
     super();
@@ -80,7 +86,12 @@ export class CameraPublisher extends EventTarget {
         if (this.on) await this.#answer(msg);
         else this.#session.send(msg.from, 'refuse', 'camera', msg.call);
       } else if (peer?.call === msg.call && msg.type === 'candidates' && Array.isArray(msg.data)) {
-        for (const c of msg.data) await peer.pc.addIceCandidate(c);
+        for (const c of msg.data) {
+          peer.addresses?.add(c);
+          // While the engine opens, there is nowhere to put them yet.
+          if (peer.waiting) peer.waiting.push(c);
+          else await peer.pc.addIceCandidate(c);
+        }
       } else if (peer?.call === msg.call && msg.type === 'unwatch') {
         this.#drop(msg.from);
       }
@@ -97,14 +108,22 @@ export class CameraPublisher extends EventTarget {
   reduce(on) {
     if (this.reduced === on) return;
     this.reduced = on;
-    for (const { sender } of this.#peers.values()) this.#tune(sender);
+    for (const { sender } of this.#peers.values()) if (sender) this.#tune(sender);
   }
 
   async #answer(msg) {
+    const before = this.#peers.get(msg.from);
+    // They ask again and the last try never connected.
+    if (before?.answeredAt && !before.up && performance.now() - before.answeredAt > SECOND_WAY_MS) this.#failed(msg.from, before);
     this.#drop(msg.from);
-    const pc = new RTCPeerConnection({ iceServers: this.#session.ice, bundlePolicy: 'max-bundle' });
-    const peer = { pc, call: msg.call, sender: null };
+    const peer = { pc: null, call: msg.call, sender: null, waiting: [], addresses: null, answeredAt: 0, up: false };
     this.#peers.set(msg.from, peer);
+    const bridge = this.#hard.has(msg.from) ? await this.#session.bridge?.() : null;
+    if (this.#peers.get(msg.from) !== peer) return;
+    const pc = (peer.pc = new RTCPeerConnection({ iceServers: [...this.#session.ice, ...(bridge ? [bridge] : [])], bundlePolicy: 'max-bundle' }));
+    peer.addresses = new Addresses(pc);
+    peer.addresses.sdp(msg.data.sdp);
+    for (const c of peer.waiting) peer.addresses.add(c);
     const late = [];
     let timer = 0;
     let sent = false;
@@ -116,8 +135,20 @@ export class CameraPublisher extends EventTarget {
         if (this.#peers.get(msg.from) === peer) this.#session.send(msg.from, 'candidates', 'camera', msg.call, late.splice(0));
       }, 120);
     };
-    pc.onconnectionstatechange = () => pc.connectionState === 'failed' && this.#peers.get(msg.from) === peer && this.#drop(msg.from);
+    pc.onconnectionstatechange = () => {
+      if (this.#peers.get(msg.from) !== peer) return;
+      if (pc.connectionState === 'connected' && !peer.up) {
+        peer.up = true;
+        log(`camera to ${msg.from.slice(0, 4)}`, 'connected');
+      } else if (pc.connectionState === 'failed') {
+        if (!peer.up) this.#failed(msg.from, peer);
+        this.#drop(msg.from);
+      }
+    };
     await pc.setRemoteDescription({ type: 'offer', sdp: msg.data.sdp });
+    const waiting = peer.waiting;
+    peer.waiting = null;
+    for (const c of waiting) await pc.addIceCandidate(c);
     const tr = pc.getTransceivers().find((t) => t.receiver.track.kind === 'video');
     const track = this.stream?.getVideoTracks()[0];
     if (!tr || !track) return this.#drop(msg.from);
@@ -131,6 +162,7 @@ export class CameraPublisher extends EventTarget {
       setTimeout(r, 200);
     });
     sent = true;
+    peer.answeredAt = performance.now();
     if (this.#peers.get(msg.from) === peer) this.#session.send(msg.from, 'answer', 'camera', msg.call, { sdp: pc.localDescription.sdp });
   }
 
@@ -150,6 +182,11 @@ export class CameraPublisher extends EventTarget {
   #drop(id) {
     const p = this.#peers.get(id);
     this.#peers.delete(id);
-    p?.pc.close();
+    p?.pc?.close();
+  }
+
+  #failed(id, peer) {
+    log(`camera to ${id.slice(0, 4)}`, `did not connect (${peer.addresses})`);
+    this.#hard.add(id);
   }
 }

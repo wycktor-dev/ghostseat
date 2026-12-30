@@ -106,8 +106,28 @@ export class ScreenPublisher extends EventTarget {
     else this.#rest();
   }
 
+  #bridged = false;
+
+  /**
+   * A second way for the connections of this window, through the engine (engine/internal/bridge). Null if it did not
+   * open. From then on the engine stays open until the person leaves the room.
+   */
+  async bridge() {
+    this.#bridged = true;
+    const stun = this.#session.ice.flatMap((s) => s.urls).filter((u) => u.startsWith('stun:'));
+    const { bridge: b } = await this.#ask('bridge', 5000, { stun }).catch(() => ({}));
+    if (!b) return log('bridge', 'it did not open'), null;
+    return { urls: b.url, username: b.username, credential: b.credential };
+  }
+
+  /** The person left the room. */
+  release() {
+    this.#bridged = false;
+    this.#rest();
+  }
+
   #rest() {
-    if (!this.#asking && (this.status === 'idle' || this.status === 'error')) bridge.engine.stop();
+    if (!this.#bridged && !this.#asking && (this.status === 'idle' || this.status === 'error')) bridge.engine.stop();
   }
 
   async float(want) {
@@ -329,7 +349,7 @@ export class ScreenPublisher extends EventTarget {
     this.fps = -1;
     this.usage = null;
     clearTimeout(this.settleTimer);
-    if (this.#held) bridge.engine.send({ op: 'stop' });
+    if (this.#held || this.#bridged) bridge.engine.send({ op: 'stop' });
     else bridge.engine.stop();
     this.#session.setState({ screen: null });
     this.#set(error ? 'error' : 'idle', error);

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -110,6 +111,9 @@ type Peer struct {
 	// toldAt is when the log last got a line about trouble in this connection.
 	toldAt time.Time
 
+	// own and theirs count the kinds of address each side found, for the log.
+	own, theirs map[string]int
+
 	done chan struct{}
 	once sync.Once
 }
@@ -120,6 +124,7 @@ func newPeer(h *Hub, id, call string) (*Peer, error) {
 		videoIn: make(chan media.EncodedFrame, videoQueue),
 		audioIn: make(chan media.EncodedFrame, audioQueue),
 		done:    make(chan struct{}),
+		own:     map[string]int{}, theirs: map[string]int{},
 	}
 	start := h.ceiling()
 	p.rate = newRate(h.stream.Info().Kbps, start)
@@ -437,6 +442,7 @@ func (p *Peer) addTracks() error {
 }
 
 func (p *Peer) answer(sdp string) error {
+	p.countTheirs(sdp)
 	if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: sdp}); err != nil {
 		return fmt.Errorf("invalid request: %w", err)
 	}
@@ -473,6 +479,30 @@ func (p *Peer) answer(sdp string) error {
 	return nil
 }
 
+// kinds finds the kind of each UDP address in an offer or in a candidate line.
+var kinds = regexp.MustCompile(`(?im)candidate:\S+ \d+ udp .* typ (\w+)`)
+
+func (p *Peer) count(where map[string]int, kind string) {
+	p.mu.Lock()
+	where[kind]++
+	p.mu.Unlock()
+}
+
+func (p *Peer) countTheirs(text string) {
+	for _, m := range kinds.FindAllStringSubmatch(text, -1) {
+		p.count(p.theirs, m[1])
+	}
+}
+
+// tellFailed writes to the log what each side had when the connection never came up.
+func (p *Peer) tellFailed() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.everUp {
+		p.hub.cfg.Log.Info("a viewer could not connect", "here", fmt.Sprint(p.own), "there", fmt.Sprint(p.theirs))
+	}
+}
+
 func (p *Peer) emit(e Event) {
 	e.Peer, e.Call = p.id, p.call
 	p.hub.cfg.OnEvent(e)
@@ -482,6 +512,7 @@ func (p *Peer) onCandidate(c *webrtc.ICECandidate) {
 	if c == nil {
 		return
 	}
+	p.count(p.own, c.Typ.String())
 	init := c.ToJSON()
 	p.emit(Event{Kind: KindCandidate, Candidate: &init})
 }

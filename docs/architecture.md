@@ -29,6 +29,7 @@ only keeps track of who is in the room.
 
 - The topology is a mesh. A connection exists only while someone is watching that stream, so closing or hiding a tile gives the upload back.
 - The viewer makes the offer, which saves a round trip.
+- The window and the engine are two programs for a firewall. If the window does not connect in about 4 seconds, it tries again with one more address, opened by its own engine (`engine/internal/bridge`). They talk with TURN inside the computer, and the video still goes straight from one person to the other.
 - There is no relay (TURN) by default. If both sides are behind symmetric NAT or CGNAT without IPv6, the connection fails and the app says so. A TURN server can be set on the signaling server.
 
 ## Signaling protocol

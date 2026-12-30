@@ -107,6 +107,22 @@ func outbound(network, to string) netip.Addr {
 	return c.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
 }
 
+// Outbound is the address of this computer in the network it uses to go out. Invalid without a network.
+func Outbound() netip.Addr { return outbound("udp4", "192.0.2.1:9") }
+
+// Seen asks which address the others see for this socket. The first server that answers is enough. It leaves the socket
+// ready to be used.
+func Seen(ctx context.Context, c *net.UDPConn, servers []string) (netip.AddrPort, error) {
+	err := errors.New("no server to ask")
+	for _, s := range servers {
+		var a netip.AddrPort
+		if a, err = ask(ctx, c, "udp4", s); err == nil {
+			return a, c.SetReadDeadline(time.Time{})
+		}
+	}
+	return netip.AddrPort{}, err
+}
+
 func ask(ctx context.Context, c *net.UDPConn, network, server string) (netip.AddrPort, error) {
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()

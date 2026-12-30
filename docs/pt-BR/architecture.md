@@ -29,6 +29,7 @@ que os PCs se conectam, ele só mantém a lista de quem está na sala.
 
 - A topologia é em malha. A conexão existe só enquanto alguém assiste àquela transmissão, então fechar ou ocultar um quadro libera o envio.
 - O espectador faz a oferta, o que economiza uma ida e volta.
+- A janela e o motor são dois programas para um firewall. Se a janela não conectar em cerca de 4 segundos, ela tenta de novo com mais um endereço, aberto pelo próprio motor (`engine/internal/bridge`). Os dois conversam por TURN dentro do computador, e o vídeo continua indo direto de uma pessoa para a outra.
 - Não há relé (TURN) por padrão. Se os dois lados estiverem atrás de NAT simétrico ou CGNAT sem IPv6, a conexão falha e o app avisa. Um servidor TURN pode ser configurado no servidor de sinalização.
 
 ## Protocolo de sinalização

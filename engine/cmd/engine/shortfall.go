@@ -23,7 +23,7 @@ type shortfall struct {
 }
 
 // add gets one reading per second: the frames captured since the start, and the ones encoded per second. When it is worth
-// a line in the log, ok is true and the averages of the bad while come along.
+// a line in the log, ok is true and the averages of the bad while come along. A negative fps is a version that is off.
 func (s *shortfall) add(now time.Time, captured uint64, fps, want float64) (in, out float64, ok bool) {
 	dt := now.Sub(s.last).Seconds()
 	// It starts over after a change of source or quality, which counts from zero.
@@ -33,7 +33,7 @@ func (s *shortfall) add(now time.Time, captured uint64, fps, want float64) (in, 
 		rate = float64(captured-s.captured) / dt
 	}
 	s.last, s.captured = now, captured
-	if fresh || fps >= enough*want {
+	if fresh || fps < 0 || fps >= enough*want {
 		s.seconds, s.in, s.out = 0, 0, 0
 		return 0, 0, false
 	}

@@ -1,9 +1,12 @@
 // Watching a stream: a direct connection with whoever streams, open only while the person is seeing it. The viewer
 // starts the conversation and already sends their addresses.
 
+import { Addresses } from './addresses.mjs';
 import { log } from './log.mjs';
 
 const TIMEOUT_MS = 10_000;
+/** The other side answered and there is no connection after this long: try again, also through the engine. */
+const SECOND_WAY_MS = 4000;
 const FIRST_WAIT_MS = 250;
 const BATCH_MS = 150;
 /** With the picture still for this long, open a new connection. */
@@ -38,6 +41,9 @@ export class Watcher extends EventTarget {
   #pc = null;
   #call = '';
   #answered = false;
+  /** The direct way did not work: from here on, the engine helps (engine/internal/bridge). */
+  #helped = false;
+  #addresses = null;
   #pending = [];
   #timers = new Set();
   #connectTimer = 0;
@@ -66,7 +72,10 @@ export class Watcher extends EventTarget {
     const call = (this.#call = crypto.randomUUID().slice(0, 13));
     this.#askedAt = performance.now();
     this.#set('connecting');
-    const pc = (this.#pc = new RTCPeerConnection({ iceServers: this.#session.ice, bundlePolicy: 'max-bundle' }));
+    const bridge = this.#helped ? await this.#session.bridge() : null;
+    if (this.#call !== call) return;
+    const pc = (this.#pc = new RTCPeerConnection({ iceServers: [...this.#session.ice, ...(bridge ? [bridge] : [])], bundlePolicy: 'max-bundle' }));
+    this.#addresses = new Addresses(pc);
     const video = pc.addTransceiver('video', { direction: 'recvonly' });
     if (this.#media === 'screen') onlyH264(video);
     if (this.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
@@ -125,9 +134,12 @@ export class Watcher extends EventTarget {
     try {
       if (msg.type === 'answer') {
         this.#answered = true;
+        if (!this.#helped && this.#session.bridge) this.#after(SECOND_WAY_MS, () => this.status === 'connecting' && this.#pc === pc && this.#secondWay());
+        this.#addresses.sdp(msg.data.sdp);
         await pc.setRemoteDescription({ type: 'answer', sdp: msg.data.sdp });
         for (const c of this.#pending.splice(0)) await pc.addIceCandidate(c);
       } else if (msg.type === 'candidates') {
+        for (const c of msg.data) this.#addresses.add(c);
         if (pc.remoteDescription) for (const c of msg.data) await pc.addIceCandidate(c);
         else this.#pending.push(...msg.data);
       } else if (msg.type === 'refuse') {
@@ -183,8 +195,19 @@ export class Watcher extends EventTarget {
     } else if (pc.connectionState === 'failed') {
       // It was already on air: try again. It never connected: the network did not allow it.
       if (this.status === 'lost' || this.status === 'live') this.start();
+      else if (!this.#helped && this.#session.bridge) this.#secondWay();
       else this.#set('slow', 'network');
     }
+  }
+
+  #secondWay() {
+    log(this.#area, `no connection yet (${this.#addresses}): trying through the engine too`);
+    this.#helped = true;
+    this.start().catch((e) => log(this.#area, e.message));
+  }
+
+  get #area() {
+    return `${this.#media === 'camera' ? 'camera' : 'watching'} ${this.peer.slice(0, 4)}`;
   }
 
   /** Numbers for the details screen and for the tests. */
@@ -213,8 +236,8 @@ export class Watcher extends EventTarget {
     if (this.status === status && this.reason === reason) return;
     this.status = status;
     this.reason = reason;
-    log(`${this.#media === 'camera' ? 'camera' : 'watching'} ${this.peer.slice(0, 4)}`, `${status}${reason ? ` (${reason})` : ''}${status === 'live' ? ` in ${this.took} ms` : ''}`);
-    if (status === 'live') this.stats().then((s) => s?.path && log(`watching ${this.peer.slice(0, 4)}`, `path ${s.path.local}/${s.path.remote}${s.path.ipv6 ? ' IPv6' : ''}`), () => {});
+    log(this.#area, `${status}${reason ? ` (${reason})` : ''}${status === 'slow' && this.#addresses ? `: ${this.#addresses}` : ''}${status === 'live' ? ` in ${this.took} ms` : ''}`);
+    if (status === 'live') this.stats().then((s) => s?.path && log(this.#area, `path ${s.path.local}/${s.path.remote}${s.path.ipv6 ? ' IPv6' : ''}`), () => {});
     this.dispatchEvent(new CustomEvent('status'));
   }
 
@@ -225,6 +248,7 @@ export class Watcher extends EventTarget {
   }
 
   #reset() {
+    this.#call = '';
     for (const t of this.#timers) clearTimeout(t);
     this.#timers.clear();
     const pc = this.#pc;

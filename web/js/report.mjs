@@ -45,10 +45,13 @@ const kind = (p) => (p ? `${p.lan ? 'same network' : 'over the internet'}${p.ipv
 
 export async function networkReport({ session, publisher, watchers }) {
   const bridge = globalThis.ghostseat;
-  const nat = bridge ? await appNat(bridge, session.ice) : await browserNat(session.ice);
+  // The engine and the window are two programs for a firewall: one may get through and the other not.
+  const [own, engine] = await Promise.all([browserNat(session.ice), bridge && appNat(bridge, session.ice)]);
+  const nat = engine ?? own;
   const lines = [
     `Network: ${NAT[nat.ipv4] ?? nat.ipv4}. IPv6: ${nat.ipv6 ? 'yes' : 'no'}.${nat.cgnat ? ' The provider uses CGNAT.' : ''}`,
   ];
+  if (engine) lines.push(`The window by itself: ${NAT[own.ipv4] ?? own.ipv4}.`);
   watchers.forEach((w, i) => {
     const n = w.numbers;
     if (w.status === 'live' && n) lines.push(`Watching ${i + 1}: connected in ${(n.took / 1000).toFixed(1)} s, ${kind(n.path)}, ${n.fps} fps, ${n.mbps} Mbps, round trip ${n.rtt} ms, buffer ${n.buffer} ms, ${n.lost} packets lost.`);

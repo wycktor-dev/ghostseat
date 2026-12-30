@@ -105,6 +105,9 @@ type Hub struct {
 	asked   [len(allTiers)]int
 	frames  int
 	counted time.Time
+	// pace follows the main version, and changed says it went on or off since the last count.
+	pace    pauses
+	changed bool
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -146,7 +149,6 @@ func NewHub(cfg Config, stream media.Stream) *Hub {
 
 func (h *Hub) pumpVideo(ctx context.Context) {
 	defer h.wg.Done()
-	var pace pauses
 	for {
 		select {
 		case f, ok := <-h.stream.Video():
@@ -157,7 +159,9 @@ func (h *Hub) pumpVideo(ctx context.Context) {
 			var stopped time.Duration
 			if f.Tier == media.Main {
 				h.frames++
-				stopped = pace.add(time.Now())
+				if h.active[media.Main] {
+					stopped = h.pace.add(time.Now())
+				}
 			}
 			h.trims[f.Tier].add(len(f.Data))
 			h.mu.Unlock()
@@ -324,6 +328,10 @@ func (h *Hub) balance(now time.Time) {
 	for _, t := range allTiers {
 		h.mu.Lock()
 		turned := h.active[t] != used[t]
+		if turned && t == media.Main {
+			// Nobody was getting it while it was off: that is not a freeze, nor few frames per second.
+			h.pace, h.changed = pauses{told: h.pace.told}, true
+		}
 		h.active[t] = used[t]
 		ask := 0
 		if want[t] > 0 {
@@ -464,8 +472,8 @@ func (h *Hub) SetUpload(kbps int) {
 	h.mu.Unlock()
 }
 
-// FPS is how many frames per second the main version delivered since the last question. Negative: it is off, because
-// nobody needs it.
+// FPS is how many frames per second the main version delivered since the last question. Negative: it is off, or
+// was off for a part of that time, because nobody needs it.
 func (h *Hub) FPS() float64 {
 	if n, err := strconv.ParseFloat(os.Getenv("GHOSTSEAT_TEST_FPS"), 64); err == nil { // A card that does not keep up.
 		return n
@@ -475,8 +483,9 @@ func (h *Hub) FPS() float64 {
 	now := time.Now()
 	passed := now.Sub(h.counted).Seconds()
 	n := float64(h.frames)
-	h.frames, h.counted = 0, now
-	if !h.active[media.Main] || passed <= 0 || passed > 10 {
+	whole := !h.changed
+	h.frames, h.counted, h.changed = 0, now, false
+	if !h.active[media.Main] || !whole || passed <= 0 || passed > 10 {
 		return -1
 	}
 	return n / passed
@@ -528,6 +537,7 @@ func (h *Hub) Offer(peer, call, sdp string) error {
 // Candidate adds an address that arrived after the request.
 func (h *Hub) Candidate(peer, call string, c webrtc.ICECandidateInit) error {
 	if p := h.find(peer, call); p != nil {
+		p.countTheirs(c.Candidate)
 		return p.pc.AddICECandidate(c)
 	}
 	return nil
@@ -555,6 +565,9 @@ func (h *Hub) drop(p *Peer, state string) {
 		delete(h.peers, p.id)
 	}
 	h.mu.Unlock()
+	if state == "failed" {
+		p.tellFailed()
+	}
 	p.close(state)
 }
 
