@@ -295,6 +295,10 @@ select:disabled { color: var(--text-3); opacity: 1; }
 .info:hover .bubble, .info:focus .bubble { visibility: visible; opacity: 1; }
 .switch-row > span > .sub { display: block; font-weight: 400; }
 .dialog.scrolls { max-height: min(86vh, 860px); overflow-y: auto; }
+.dialog.scrolls .actions { position: sticky; bottom: calc(-1 * var(--space-5)); z-index: 2; margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding: var(--space-3) var(--space-5) var(--space-5); background: var(--bg-1); container-type: scroll-state; }
+/* With more to scroll to, the bar floats over it. */
+.dialog.scrolls .actions::before { content: ''; position: absolute; inset: -16px 0 auto; height: 16px; background: linear-gradient(transparent, rgb(0 0 0 / 0.35)); opacity: 0; pointer-events: none; transition: opacity var(--fast); }
+@container scroll-state(stuck: bottom) { .dialog.scrolls .actions::before { opacity: 1; } }
 .title { display: flex; justify-content: space-between; align-items: center; }
 h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
 .settings section, .dialog > div > section { display: grid; gap: var(--space-2); }
@@ -396,7 +400,7 @@ h3 { font-size: var(--size-2); color: var(--text-2); font-weight: 700; }
   .dialog .mirror { max-height: 45vh; justify-self: center; height: 45vh; }
   .dialog h2 { font-size: var(--size-3); }
   .dialog .option { padding: var(--space-2) var(--space-3); }
-  .dialog .actions { position: sticky; bottom: calc(-1 * var(--space-3)); padding: var(--space-2) 0; background: var(--bg-1); }
+  .dialog .actions, .dialog.scrolls .actions { position: sticky; bottom: calc(-1 * var(--space-3)); margin: 0; padding: var(--space-2) 0; background: var(--bg-1); }
 }
 
 @media (max-width: 620px) {

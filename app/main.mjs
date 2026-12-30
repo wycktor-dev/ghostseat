@@ -7,6 +7,7 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deviceFor } from './device.mjs';
 import { Engine } from './engine.mjs';
+import { firewallRules } from './firewall.mjs';
 import { quoted, shuttingDown, updateSource } from './install.mjs';
 import { adoptAppImage, host, sandbox } from './sandbox.mjs';
 import { Logbook } from './logbook.mjs';
@@ -252,7 +253,18 @@ const ours = (e) => e.senderFrame?.url.startsWith(`${ORIGIN}/`);
 // A copy only for trying (scripts/try.sh) is another device: with the same id, its access would replace the installed app's.
 ipcMain.on('device', (e, base) => (e.returnValue = ours(e) && !process.env.GHOSTSEAT_TRY ? deviceFor(base) : null));
 ipcMain.on('config', (e) => (e.returnValue = { ...config, system: systemLanguage() }));
-ipcMain.handle('engine:start', (e) => (ours(e) ? engine.start() : Promise.reject(new Error('origem'))));
+let rules = '';
+/** Tells the log when the rules of the Windows firewall for this app are not the ones of the last time. */
+async function lookAtFirewall() {
+  if (process.platform !== 'win32') return;
+  const now = await firewallRules([app.getPath('exe'), engine.path ?? '']);
+  if (now !== rules) win?.webContents.send('log', `firewall: ${rules = now}`);
+}
+ipcMain.handle('engine:start', (e) => {
+  if (!ours(e)) return Promise.reject(new Error('origem'));
+  lookAtFirewall();
+  return engine.start();
+});
 ipcMain.on('engine:send', (e, m) => ours(e) && engine.send(m));
 ipcMain.on('engine:stop', (e) => ours(e) && engine.stop());
 ipcMain.handle('sources', (e) => (ours(e) && process.platform === 'win32' ? listSources() : []));

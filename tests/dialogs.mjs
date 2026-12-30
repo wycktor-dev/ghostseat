@@ -80,6 +80,35 @@ await run(async () => {
   }
   step('the share dialog keeps its size while the list and the test load');
 
+  // In a short window the options scroll, and the buttons stay in view.
+  await ana.resize(900, 560);
+  await ana.evaluate(async () => {
+    const { askShare } = await import('/js/ui/share.mjs');
+    const { MODES } = await import('/js/settings.mjs');
+    const all = Array.from({ length: 12 }, (_, i) => ({ id: `w${i}`, kind: 'window', name: `Janela ${i}`, window: i, image: '', icon: '' }));
+    askShare({ ownPicker: true, sources: async () => all, limits: MODES.auto.limits, best: Promise.resolve(null) });
+  });
+  const short = ana.getByRole('dialog');
+  await short.locator('.source').first().click();
+  await ana.waitForTimeout(400);
+  for (const [where, top] of [['start', 0], ['middle', 120], ['end', 9999]]) {
+    const seen = await short.evaluate((d, top) => {
+      d.scrollTop = top;
+      const box = d.getBoundingClientRect();
+      return { scrolls: d.scrollHeight > d.clientHeight + 20, all: [...d.querySelectorAll('.actions button')].every((b) => {
+        const r = b.getBoundingClientRect();
+        return r.bottom <= box.bottom && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }) };
+    }, top);
+    assert.deepEqual(seen, { scrolls: true, all: true }, `the buttons are out of view at the ${where}`);
+    await ana.waitForTimeout(200);
+    await ana.screenshot({ path: join(shots, `dialogs-short-${where}.png`) });
+  }
+  await ana.keyboard.press('Escape');
+  await ana.resize(1100, 860);
+  await ana.waitForTimeout(300);
+  step('in a short window, the buttons of the share dialog stay in view');
+
   // The camera, with slow permission and list, working and failing.
   const link = await createRoom(ana, 'Ana', 'segredo');
   await ana.evaluate((ms) => {

@@ -27,6 +27,11 @@ export class Engine {
     this.#path = dirs.map((d) => join(d, file)).find(existsSync);
   }
 
+  /** Where the engine is. */
+  get path() {
+    return this.#path;
+  }
+
   start() {
     if (this.#ready) return this.#ready;
     if (!this.#path) return Promise.reject(new Error('engine not found'));

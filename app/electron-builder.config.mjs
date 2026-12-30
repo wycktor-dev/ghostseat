@@ -14,7 +14,7 @@ export default {
   appId: 'io.github.wycktor-dev.ghostseat',
   productName: BRAND.name,
   directories: { output: 'dist' },
-  files: ['main.mjs', 'preload.cjs', 'engine.mjs', 'device.mjs', 'install.mjs', 'usage.mjs', 'sandbox.mjs', 'updates.mjs', 'logbook.mjs', 'update-key.pub', 'package.json'],
+  files: ['main.mjs', 'preload.cjs', 'engine.mjs', 'firewall.mjs', 'device.mjs', 'install.mjs', 'usage.mjs', 'sandbox.mjs', 'updates.mjs', 'logbook.mjs', 'update-key.pub', 'package.json'],
   electronLanguages: ['pt-BR', 'en-US'],
   protocols: [{ name: BRAND.name, schemes: [BRAND.scheme] }],
   publish: null,
